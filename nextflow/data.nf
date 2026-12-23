@@ -3,6 +3,7 @@ include { DOWNLOAD_REMOTE_FILE as DOWNLOAD_URML } from './modules/common'
 include { DOWNLOAD_REMOTE_FILE as DOWNLOAD_ARBA } from './modules/common'
 include { DOWNLOAD_AND_UNTAR_REMOTE_FILE as DOWNLOAD_PIRSR } from './modules/common'
 include { DOWNLOAD_REMOTE_FILE as DOWNLOAD_PIRSR_URML } from './modules/common'
+include { DOWNLOAD_REMOTE_FILE as DOWNLOAD_SWISSPROT_FASTA } from './modules/common'
 include { REFRESH_TAXA_SQLITE } from './modules/taxonomy'
 
 def shouldDownloadFile(path: Path, forceDownloads: boolean) {
@@ -17,6 +18,7 @@ workflow fetchData {
     uniprotRelease
     pirsrRelease
     forceDownloads
+    swissprotFasta
 
     main:
     def dataPathFile = file(dataPath)
@@ -48,6 +50,8 @@ workflow fetchData {
     def uniruleEnabled = 'unirule' in systems
     def arbaEnabled = 'arba' in systems
     def pirsrEnabled = 'pirsr' in systems
+    def swissprotEnabled = 'swissprot' in systems
+    def ruleSystemsEnabled = uniruleEnabled || arbaEnabled || pirsrEnabled
 
     if (dataPathFile.isFile()) {
         log.error("'--dataPath <DATA-DIR>' is required and cannot be an existing file.")
@@ -88,11 +92,24 @@ workflow fetchData {
         }
     }
 
+    def swissprotBasePath = dataPathFile.resolve("swissprot")
+    assert swissprotBasePath.mkdirs()
+    def swissprotReleasePath = swissprotBasePath.resolve(uniprotRelease)
+    assert swissprotReleasePath.mkdirs()
+    swissprotFastaPath = swissprotFasta ? file(swissprotFasta) : swissprotReleasePath.resolve("uniprot_sprot.fasta.gz")
+
+    if (swissprotEnabled && !swissprotFasta) {
+        if (shouldDownloadFile(swissprotFastaPath, forceDownloads)) {
+            def sprotUri = "https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/complete/uniprot_sprot.fasta.gz"
+            swissprotFastaPath = DOWNLOAD_SWISSPROT_FASTA(sprotUri, swissprotReleasePath, "uniprot_sprot.fasta.gz")
+        }
+    }
+
     def taxaBasePath = dataPathFile.resolve("taxa")
     assert taxaBasePath.mkdirs()
     taxaFilePath = taxaBasePath.resolve("taxa.sqlite")
 
-    if (shouldDownloadFile(taxaFilePath, forceDownloads)) {
+    if (ruleSystemsEnabled && shouldDownloadFile(taxaFilePath, forceDownloads)) {
         taxaFilePath = REFRESH_TAXA_SQLITE(taxaBasePath)
     }
 
@@ -104,4 +121,5 @@ workflow fetchData {
     pirsrUrmlFilePath
     pirsrDir
     taxaFilePath
+    swissprotFastaPath
 }

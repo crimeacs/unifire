@@ -27,7 +27,9 @@ workflow {
             inputType: params.inputType,
             systems: params.systems,
             outputFormat: params.outputFormat,
-            chunkSize: params.chunkSize
+            chunkSize: params.chunkSize,
+            swissprotMinIdentity: params.swissprotMinIdentity,
+            swissprotPreFilter: params.swissprotPreFilter
         ],
         [
             dataPath: params.dataPath ? file(params.dataPath) : null,
@@ -36,7 +38,8 @@ workflow {
             pirsrRelease: params.pirsrRelease ?: versionConfig.pirsrRelease,
             iprscanVersion: params.iprscanVersion ?: versionConfig.iprscanVersion,
             iprVersion: params.iprVersion ?: versionConfig.iprVersion,
-            iprscanApplications: params.iprscanApplications
+            iprscanApplications: params.iprscanApplications,
+            swissprotFasta: params.swissprotFasta ? file(params.swissprotFasta) : null
         ],
         [
             iprscan6ProfileNames: params.iprscan6ProfileNames

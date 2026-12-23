@@ -81,6 +81,9 @@ The pipeline is composed of the following stages, orchestrated by `main.nf`:
 4. **Rule inference** (`nextflow/modules/unifire/main.nf` and `nextflow/modules/pirsr/main.nf`)  
    Runs UniRule, ARBA and PIRSR inference inside the `ghcr.io/ebi-uniprot/unifire/nextflow` container. PIRSR first runs `hmmalign` and then invokes UniFIRE on the generated alignment XML.
 
+5. **Optional Swiss-Prot alignment-free rescue & pre-filter** (`nextflow/modules/swissprot/main.nf`)  
+   When `swissprot` is included in `--systems` on FASTA input, transfers verified names, EC numbers, and gene symbols from characterized non-fragment reviewed UniProtKB/Swiss-Prot entries sharing >= `--swissprotMinIdentity` (default `1.0`) full-length identity (`predictions_swissprot.out`). With `--swissprotPreFilter`, sequences already matched against Swiss-Prot are excluded from InterProScan 6; with `--systems swissprot` alone, InterProScan 6 is skipped entirely.
+
 ## Common parameters
 
 These are the parameters typically used for day-to-day runs.

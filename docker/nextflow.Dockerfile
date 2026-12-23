@@ -57,8 +57,8 @@ ENV UNIFIRE_DATA_PATH=/opt/unifire/data
 # valid wheel and needs a compiler toolchain; they are copied into the
 # runtime stage (same base image, therefore the same Python minor version
 # and site-packages path).
-RUN pip3 install --break-system-packages --no-cache-dir lxml ete4 \
-    && python3 -c "import ete4, lxml"
+RUN pip3 install --break-system-packages --no-cache-dir lxml ete4 fastscan==0.4.0 \
+    && python3 -c "import ete4, lxml, fastscan"
 
 # UniFIRE engine
 ADD core /opt/code/core
@@ -68,6 +68,7 @@ ADD io /opt/code/io
 ADD procedures /opt/code/procedures
 ADD pom.xml /opt/code/pom.xml
 ADD misc/taxonomy /opt/misc/taxonomy
+ADD misc/swissprot /opt/misc/swissprot
 
 RUN cd /opt/code && mvn clean dependency:copy-dependencies package -Dmaven.test.skip=true -Dmaven.source.skip=true
 
@@ -108,6 +109,7 @@ ENV UNIFIRE_DATA_PATH=/opt/unifire/data
 # UniFIRE engine sources and build outputs from the builder stage
 COPY --from=builder /opt/code /opt/code
 COPY --from=builder /opt/misc/taxonomy /opt/misc/taxonomy
+COPY --from=builder /opt/misc/swissprot /opt/misc/swissprot
 
 # UniFIRE Nextflow pipeline
 COPY main.nf /opt/unifire/main.nf

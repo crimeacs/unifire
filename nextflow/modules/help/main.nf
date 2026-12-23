@@ -19,12 +19,16 @@ def printUsage(opts) {
                                   If omitted, the type is inferred from the file extension and XML root element.
 
     Analysis options:
-      --systems LIST              Comma-separated list of systems to run: unirule, arba, pirsr.
+      --systems LIST              Comma-separated list of systems to run: unirule, arba, pirsr, swissprot.
                                   Default: ${run.systems}
       --outputFormat FORMAT       Prediction output format: TSV or XML.
                                   Default: ${run.outputFormat}
       --chunkSize N               Number of proteins to process per chunk.
                                   Default: ${run.chunkSize}
+      --swissprotMinIdentity F    Minimum full-length identity (0.90..1.0) for alignment-free Swiss-Prot
+                                  annotation rescue when 'swissprot' is included in --systems.
+                                  Default: ${run.swissprotMinIdentity}
+      --swissprotPreFilter        Exclude sequences already matched by 'swissprot' from InterProScan 6.
 
     Version options:
       --version VERSION           Predefined data version to use, e.g. 2026.4.
@@ -43,6 +47,7 @@ def printUsage(opts) {
     Data options:
       --uniprotRelease RELEASE    UniProt release used to download rule files.
       --pirsrRelease RELEASE      PIRSR data release used to download PIRSR data files.
+      --swissprotFasta FILE       Local reviewed uniprot_sprot.fasta(.gz) override for 'swissprot' system.
       --forceDownloads            Re-download remote rule and taxonomy data files even if they already exist locally.
 
     Resource options:

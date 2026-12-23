@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ## [Unreleased]
 
 ### Added
+- Optional alignment-free reviewed UniProtKB/Swiss-Prot annotation rescue & InterProScan 6 pre-filter
+  (`--systems ...,swissprot`, `--swissprotMinIdentity`, `--swissprotPreFilter`, `--swissprotFasta`),
+  powered by `fastscan` (`misc/swissprot/swissprot_fastscan.py`, `nextflow/modules/swissprot/main.nf`):
+  transfers verified names, EC numbers, and gene symbols from characterized non-fragment Swiss-Prot
+  entries sharing >= `swissprotMinIdentity` (default `1.0`) full-length identity—rescuing rule-less
+  protein families missed by UniRule/ARBA/PIRSR and optionally bypassing redundant InterProScan 6
+  executions on already-matched sequences. Also includes `--self-audit` release-freeze QA mode.
 - New Nextflow-based UniFIRE pipeline as the recommended way to run UniFIRE:
   `nextflow run ebi-uniprot/unifire -r v<version>` runs the rule-execution
   workflows unirule, arba and pirsr on multi-FASTA input (running InterProScan 6

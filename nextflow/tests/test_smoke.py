@@ -37,6 +37,7 @@ PREDICTIONS = {
     "unirule": "predictions_unirule.out",
     "arba": "predictions_arba.out",
     "pirsr": "predictions_unirule-pirsr.out",
+    "swissprot": "predictions_swissprot.out",
 }
 
 # Invalid option combinations that must fail fast, without downloading any
@@ -74,6 +75,15 @@ FAIL_FAST_CASES = {
     "nonexistent-data-versions": dict(
         invalid_options=["--dataVersions", "nonexistent-versions.json"],
         expected_message="'--dataVersions' file does not exist",
+    ),
+    "bad-swissprot-min-identity": dict(
+        invalid_options=["--systems", "swissprot", "--swissprotMinIdentity", "0.5"],
+        expected_message="Invalid swissprotMinIdentity",
+    ),
+    "swissprot-requires-fasta": dict(
+        input_file=str(REPO_ROOT / "test-data" / "proteins-ipr.xml"),
+        invalid_options=["--systems", "swissprot"],
+        expected_message="System 'swissprot' requires FASTA input",
     ),
 }
 
@@ -230,6 +240,29 @@ class SmokeTest(unittest.TestCase):
         self.assert_output_line(proc, "Running inference on input type: InterProScan")
         self.assert_outputs(PREDICTIONS["unirule"])
 
+    def test_stub_swissprot_standalone_and_prefilter(self):
+        """--systems swissprot runs on FASTA without InterProScan6, and prefilters when combined."""
+        proc = self.run_pipeline(
+            input_file=REPO_ROOT / "samples" / "proteins.fasta",
+            systems="swissprot",
+        )
+        self.assert_run_succeeded(proc)
+        self.assert_output_line(proc, "Running inference on input type: fasta")
+        self.assert_outputs(PREDICTIONS["swissprot"])
+
+        proc_both = self._nextflow(
+            "-work-dir", str(self.scratch / "work2"),
+            "-stub-run",
+            "--input", str(REPO_ROOT / "samples" / "proteins.fasta"),
+            "--output", str(self.scratch / "out2"),
+            "--dataPath", str(self.scratch / "data2"),
+            "--systems", "unirule,swissprot",
+            "--swissprotPreFilter",
+        )
+        self.assert_run_succeeded(proc_both)
+        self.assert_output_line(proc_both, "Running inference on input type: InterProScan6")
+        self.assert_outputs(PREDICTIONS["unirule"], PREDICTIONS["swissprot"], out_dir=self.scratch / "out2")
+
     def test_stub_explicit_input_types_accepted(self):
         """Each valid --inputType value is accepted and used for inference."""
         # (input type, final type used for inference, matching input fixture):
@@ -289,6 +322,14 @@ class SmokeTest(unittest.TestCase):
     def test_nonexistent_data_versions_fail_fast(self):
         """A missing --dataVersions file is rejected."""
         self._assert_fail_fast("nonexistent-data-versions")
+
+    def test_bad_swissprot_min_identity_fail_fast(self):
+        """An out-of-range --swissprotMinIdentity value is rejected."""
+        self._assert_fail_fast("bad-swissprot-min-identity")
+
+    def test_swissprot_on_xml_fail_fast(self):
+        """--systems swissprot rejects non-FASTA XML inputs."""
+        self._assert_fail_fast("swissprot-requires-fasta")
 
     def test_nonexistent_input_fail_fast(self):
         """An --input path that does not exist is rejected."""

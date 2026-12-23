@@ -84,6 +84,10 @@ jobs:
         working-directory: misc/taxonomy
         run: python3 -m unittest discover -s tests
 
+      - name: Run Swiss-Prot fastscan prefilter tests
+        working-directory: misc/swissprot
+        run: python3 -m unittest discover -s tests -v
+
   nextflow-version-check:
     name: Nextflow Version Check
     runs-on: ubuntu-latest

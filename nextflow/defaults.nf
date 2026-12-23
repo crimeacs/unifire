@@ -6,7 +6,9 @@ def getDefaultParams() {
             inputType: null,
             systems: 'unirule,arba,pirsr',
             outputFormat: 'TSV',
-            chunkSize: 500
+            chunkSize: 500,
+            swissprotMinIdentity: 1.0,
+            swissprotPreFilter: false
         ],
         data: [
             dataPath: '.unifire/data',
@@ -16,7 +18,8 @@ def getDefaultParams() {
             pirsrRelease: null,
             iprscanVersion: null,
             iprVersion: null,
-            iprscanApplications: 'HAMAP,PROSITE-profiles,PROSITE-patterns,Pfam,NCBIFAM,SMART,PRINTS,SFLD,CDD,CATH-Gene3D,PIRSF,PANTHER,SUPERFAMILY,CATH-FunFam'
+            iprscanApplications: 'HAMAP,PROSITE-profiles,PROSITE-patterns,Pfam,NCBIFAM,SMART,PRINTS,SFLD,CDD,CATH-Gene3D,PIRSF,PANTHER,SUPERFAMILY,CATH-FunFam',
+            swissprotFasta: null
         ],
         engine: [
             iprscan6ProfileNames: []

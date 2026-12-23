@@ -4,6 +4,7 @@ include { GENERATE_TAXONOMY_LINEAGE } from './modules/taxonomy'
 include { RUN_UNIFIRE_PIPELINE as RUN_UNIRULE_PIPELINE } from './modules/unifire'
 include { RUN_UNIFIRE_PIPELINE as RUN_ARBA_PIPELINE } from './modules/unifire'
 include { RUN_PIRSR_PIPELINE } from './modules/pirsr'
+include { RUN_SWISSPROT_FASTSCAN } from './modules/swissprot'
 
 include { getDefaultParams } from './defaults.nf'
 
@@ -17,8 +18,8 @@ workflow UNIFIRE {
     def params = getDefaultParams()
     // Defaults per group; allowed keys come from the full default key sets so
     // optional fields (e.g. input/outputDir/inputType, null in defaults) validate.
-    def defRun = [systems: params.run.systems, outputFormat: params.run.outputFormat, chunkSize: params.run.chunkSize]
-    def defData = [dataPath: params.data.dataPath, forceDownloads: params.data.forceDownloads, uniprotRelease: null, pirsrRelease: null, iprscanVersion: null, iprVersion: null, iprscanApplications: params.data.iprscanApplications]
+    def defRun = [systems: params.run.systems, outputFormat: params.run.outputFormat, chunkSize: params.run.chunkSize, swissprotMinIdentity: params.run.swissprotMinIdentity, swissprotPreFilter: params.run.swissprotPreFilter]
+    def defData = [dataPath: params.data.dataPath, forceDownloads: params.data.forceDownloads, uniprotRelease: null, pirsrRelease: null, iprscanVersion: null, iprVersion: null, iprscanApplications: params.data.iprscanApplications, swissprotFasta: params.data.swissprotFasta]
     def defEngine = [iprscan6ProfileNames: params.engine.iprscan6ProfileNames]
     def cfgRun = mergeStrict(run, defRun, params.run.keySet(), 'run')
     def cfgData = mergeStrict(data, defData, params.data.keySet(), 'data')
@@ -31,6 +32,7 @@ workflow UNIFIRE {
     def parsedSystems = parseSystems(cfgRun.systems)
     def parsedOutputFormat = parseOutputFormat(cfgRun.outputFormat)
     def parsedChunkSize = parseChunkSize(cfgRun.chunkSize)
+    def parsedSwissprotMinIdentity = parseSwissprotMinIdentity(cfgRun.swissprotMinIdentity)
 
     // Validate run options before any data fetching, so bad or incomplete
     // inputs fail fast.
@@ -72,6 +74,19 @@ workflow UNIFIRE {
     }
     println("Inferred input type: ${resolvedInputType}")
 
+    if (("swissprot" in parsedSystems) && resolvedInputType != "fasta") {
+        log.error("System 'swissprot' requires FASTA input, got '${resolvedInputType}'.")
+        exit(1)
+    }
+
+    if (cfgData.swissprotFasta != null) {
+        def sprotFile = file(cfgData.swissprotFasta)
+        if (!sprotFile.exists() || !sprotFile.isFile()) {
+            log.error("'--swissprotFasta' file does not exist: ${cfgData.swissprotFasta}")
+            exit(1)
+        }
+    }
+
     println("Using UniProt release: ${cfgData.uniprotRelease}, systems: ${parsedSystems}")
 
     dataPaths = fetchData(
@@ -79,65 +94,87 @@ workflow UNIFIRE {
         parsedSystems,
         cfgData.uniprotRelease,
         cfgData.pirsrRelease,
-        cfgData.forceDownloads
+        cfgData.forceDownloads,
+        cfgData.swissprotFasta
     )
 
     def iprscanXmlPath = inputPath
+    def fastaForIprscan = inputPath
+    def ruleSystemsEnabled = ("unirule" in parsedSystems) || ("arba" in parsedSystems) || ("pirsr" in parsedSystems)
 
-    if (resolvedInputType == "fasta") {
-        // Run InterProScan 6 pipeline
-        println("Running InterProScan 6 pipeline with iprscanVersion=${cfgData.iprscanVersion}, iprVersion=${cfgData.iprVersion}, profiles=${cfgEngine.iprscan6ProfileNames}")
-        def iprDataPath = dataPaths.dataPath.resolve("iprscan6")
-        assert iprDataPath.mkdirs()
-        iprscanXmlPath = RUN_IPRSCAN6(cfgData.iprscanVersion, cfgData.iprVersion, cfgData.iprscanApplications, inputPath, iprDataPath, cfgEngine.iprscan6ProfileNames)
-        resolvedInputType = "InterProScan6"
-    }
-
-    println("Running inference on input type: ${resolvedInputType}")
-
-    // Run taxonomy lineage script
-    def taxonomyLineageXmlPath = GENERATE_TAXONOMY_LINEAGE(
-        iprscanXmlPath,
-        dataPaths.taxaFilePath
-    )
-
-    if ("unirule" in parsedSystems) {
-        RUN_UNIRULE_PIPELINE(
-            parsedChunkSize,
-            dataPaths.uniruleUrmlFilePath,
-            taxonomyLineageXmlPath,
-            dataPaths.urmlTemplatesFilePath,
-            "predictions_unirule.out",
-            resolvedInputType,
+    if ("swissprot" in parsedSystems) {
+        def sprotResult = RUN_SWISSPROT_FASTSCAN(
+            inputPath,
+            dataPaths.swissprotFastaPath,
+            parsedSwissprotMinIdentity,
+            "predictions_swissprot.out",
             parsedOutputFormat,
             outputDir
         )
+        if (cfgRun.swissprotPreFilter) {
+            fastaForIprscan = sprotResult.unmatchedFasta
+        }
     }
 
-    if ("arba" in parsedSystems) {
-        RUN_ARBA_PIPELINE(
-            parsedChunkSize,
-            dataPaths.arbaUrmlFilePath,
-            taxonomyLineageXmlPath,
-            [],
-            "predictions_arba.out",
-            resolvedInputType,
-            parsedOutputFormat,
-            outputDir
-        )
-    }
+    if (ruleSystemsEnabled) {
+        if (resolvedInputType == "fasta") {
+            // Run InterProScan 6 pipeline
+            println("Running InterProScan 6 pipeline with iprscanVersion=${cfgData.iprscanVersion}, iprVersion=${cfgData.iprVersion}, profiles=${cfgEngine.iprscan6ProfileNames}")
+            def iprDataPath = dataPaths.dataPath.resolve("iprscan6")
+            assert iprDataPath.mkdirs()
+            iprscanXmlPath = RUN_IPRSCAN6(cfgData.iprscanVersion, cfgData.iprVersion, cfgData.iprscanApplications, fastaForIprscan, iprDataPath, cfgEngine.iprscan6ProfileNames)
+            resolvedInputType = "InterProScan6"
+        }
 
-    if ("pirsr" in parsedSystems) {
-        RUN_PIRSR_PIPELINE(
-            parsedChunkSize,
-            taxonomyLineageXmlPath,
-            dataPaths.pirsrUrmlFilePath,
-            dataPaths.pirsrDir,
-            "predictions_unirule-pirsr.out",
-            resolvedInputType,
-            parsedOutputFormat,
-            outputDir
+        println("Running inference on input type: ${resolvedInputType}")
+
+        // Run taxonomy lineage script
+        def taxonomyLineageXmlPath = GENERATE_TAXONOMY_LINEAGE(
+            iprscanXmlPath,
+            dataPaths.taxaFilePath
         )
+
+        if ("unirule" in parsedSystems) {
+            RUN_UNIRULE_PIPELINE(
+                parsedChunkSize,
+                dataPaths.uniruleUrmlFilePath,
+                taxonomyLineageXmlPath,
+                dataPaths.urmlTemplatesFilePath,
+                "predictions_unirule.out",
+                resolvedInputType,
+                parsedOutputFormat,
+                outputDir
+            )
+        }
+
+        if ("arba" in parsedSystems) {
+            RUN_ARBA_PIPELINE(
+                parsedChunkSize,
+                dataPaths.arbaUrmlFilePath,
+                taxonomyLineageXmlPath,
+                [],
+                "predictions_arba.out",
+                resolvedInputType,
+                parsedOutputFormat,
+                outputDir
+            )
+        }
+
+        if ("pirsr" in parsedSystems) {
+            RUN_PIRSR_PIPELINE(
+                parsedChunkSize,
+                taxonomyLineageXmlPath,
+                dataPaths.pirsrUrmlFilePath,
+                dataPaths.pirsrDir,
+                "predictions_unirule-pirsr.out",
+                resolvedInputType,
+                parsedOutputFormat,
+                outputDir
+            )
+        }
+    }
+    else {
+        println("Running inference on input type: ${resolvedInputType}")
     }
 }
 
@@ -162,7 +199,7 @@ def printBanner() {
 }
 
 def parseSystems(systemsParam) {
-    def validSystems = ['unirule', 'arba', 'pirsr']
+    def validSystems = ['unirule', 'arba', 'pirsr', 'swissprot']
     def systems = systemsParam.tokenize(",")
     def invalidSystems = systems - validSystems
     if (invalidSystems) {
@@ -170,6 +207,15 @@ def parseSystems(systemsParam) {
         exit(1)
     }
     return systems
+}
+
+def parseSwissprotMinIdentity(minIdParam) {
+    def minId = minIdParam instanceof String ? minIdParam as Double : (minIdParam as Double)
+    if (minId < 0.90d || minId > 1.0d) {
+        log.error("Invalid swissprotMinIdentity: ${minId}. '--swissprotMinIdentity' must be between 0.90 and 1.0.")
+        exit(1)
+    }
+    return minId
 }
 
 def validInputTypes() {
